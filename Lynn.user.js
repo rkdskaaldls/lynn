@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🌸 Lynn
 // @namespace    https://crack.wrtn.ai/
-// @version      1.1.18
+// @version      1.1.19
 // @updateURL    https://raw.githubusercontent.com/rkdskaaldls/lynn/main/Lynn.user.js
 // @downloadURL  https://raw.githubusercontent.com/rkdskaaldls/lynn/main/Lynn.user.js
 // @match        *://crack.wrtn.ai/*
@@ -259,8 +259,6 @@
   function rejectUnsolicitedSearchValue(el) {
     if (!(el instanceof HTMLInputElement) || !el.isConnected || el.dataset.lynnNoFill !== '1') return;
     if (el.dataset.lynnReverting === '1') return;
-    // While the user has the field focused, never rewrite its value: doing so resets the caret / IME state
-    // (mobile Firefox then backspaces at a stale position).
     if (document.activeElement === el) {
       el.dataset.lynnLastGood = el.value || '';
       el.dataset.lynnLastGoodSet = '1';
@@ -369,7 +367,6 @@
       if (!(el instanceof HTMLInputElement) || el.dataset.lynnNoFill !== '1') return;
       if (el.dataset.lynnUserTyped === '1' || el.dataset.lynnPrevReadonly === '1') return;
       el.setAttribute('autocomplete', 'new-password');
-      // Toggling readonly on a focused field desyncs the mobile keyboard's caret, so only do it on desktop.
       if (!isTouchBrowser()) el.setAttribute('readonly', 'readonly');
     }, true);
     document.addEventListener('focusout', (event) => {
@@ -452,7 +449,6 @@
   function measureQuietHeaderHeight() {
     const header = document.querySelector(`[data-lynn-bar="header"], #wrtn-custom-global-header`);
     if (!(header instanceof HTMLElement)) return 56;
-    // Prefer offsetHeight — getBoundingClientRect shrinks/moves while the bar is slide-hidden.
     let height = header.offsetHeight || 0;
     if (height < 40 || height > 72) {
       let row = 0;
@@ -471,7 +467,6 @@
     if (!(bar instanceof HTMLElement)) return;
     const value = `${top}px`;
     bar.style.setProperty('--lynn-room-top', value);
-    // Inline top while open so a long-lived tab cannot lose the CSS variable and slide under 크랙.
     if (document.documentElement.classList.contains('lynn-bars-open')) {
       bar.style.setProperty('top', value, 'important');
     } else {
@@ -483,7 +478,6 @@
     if (!document.documentElement.classList.contains('lynn-bars-open')) return;
     const top = measureQuietHeaderHeight();
     const rooms = [...document.querySelectorAll('[data-lynn-bar="room"]')].filter((el) => el instanceof HTMLElement);
-    // Keep a single room chrome; extras remounted by Crack after idle cause overlap.
     const primary = pickPrimaryRoomBar(rooms);
     rooms.forEach((bar) => {
       if (primary.has(bar)) {
@@ -502,7 +496,6 @@
     clearTimeout(barsLockTimer);
     clearTimeout(barsOpenOffsetTimer);
     if (open) {
-      // Pin offset first, then unlock so the slide does not reflow mid-animation.
       syncOpenRoomBarOffset();
       quietBarNodes().forEach(clearQuietBarLock);
       barsOpenOffsetTimer = setTimeout(() => {
@@ -515,7 +508,6 @@
     document.querySelectorAll('[data-lynn-bar="room"]').forEach((bar) => {
       if (bar instanceof HTMLElement) bar.style.removeProperty('top');
     });
-    // Let the short hide slide finish, then re-pin against Crack scroll rewrites.
     barsLockTimer = setTimeout(() => {
       barsLockTimer = 0;
       lockQuietBars();
@@ -553,7 +545,6 @@
       const off = bar.dataset.lynnBar === 'header' || bar.id === 'wrtn-custom-global-header'
         ? 'translateY(-110%)'
         : 'translateY(calc(-100% - var(--lynn-room-top, 56px)))';
-      // Already pinned — don't rewrite every sync (that retriggers transitions and flickers).
       if (
         bar.dataset.lynnBarLock === '1' &&
         bar.style.getPropertyValue('transform') === off &&
@@ -561,7 +552,6 @@
       ) {
         return;
       }
-      // Crack rewrites transform on scroll; pin hide with inline !important so it cannot flicker back.
       bar.dataset.lynnBarLock = '1';
       bar.style.setProperty('transform', off, 'important');
       bar.style.setProperty('opacity', '0', 'important');
@@ -669,7 +659,6 @@
     return /(?:^|[\s"'])mt-12(?:[\s"']|$)|mt-\[48px\]|mt-\[56px\]/.test(String(el?.className || ''));
   }
 
-  // Crack episode chrome: absolute.group/header > (absolute.h-12 bar + mt-12 spacer).
   function isCrackRoomHeaderGroup(el) {
     if (!(el instanceof HTMLElement)) return false;
     const cls = String(el.className || '');
@@ -802,7 +791,6 @@
     shell.dataset.lynnHeaderShell = '1';
   }
 
-  // Crack keeps a h-14 wrapper around the header. Hiding only the inner header leaves an empty strip.
   function markHeaderSlot(header) {
     document.querySelectorAll('[data-lynn-header-slot="1"]').forEach((el) => {
       delete el.dataset.lynnHeaderSlot;
@@ -828,8 +816,6 @@
     }
   }
 
-  // Mobile-only: after the main header is hidden, Crack still leaves another top chrome strip
-  // (often a wrapper/sibling that was under the old header). Sweep the top viewport band and hide it.
   function collectMobileTopChrome(header) {
     if (isBarHoverDevice() || !isActiveChatRoute()) return [];
     const found = [];
@@ -838,7 +824,6 @@
       if (!(el instanceof HTMLElement) || seen.has(el)) return;
       if (el === header || el.closest?.(`#${ID.panel}, #${ID.root}, #${ID.chromeTop}`)) return;
       if (el.id === 'lynn-rs' || el.closest?.('#lynn-rs, .lynn-composer-dock, .lynn-rs-host')) return;
-      // After the top bar is hidden, message avatar/name rows sit in the top band — skip them.
       if (isInsideChatMessageChrome(el)) return;
       if (header && (header.contains(el) || el.contains(header))) return;
       if (el.querySelector?.('[data-message-group-id], .__chat_input_textarea, .ProseMirror, .tiptap')) return;
@@ -874,7 +859,6 @@
 
     document.querySelectorAll('header, [class*="sticky"], [class*="fixed"], [class*="absolute"][class*="top-0"], [class*="h-12"], [class*="h-14"], [class*="border-b"]').forEach(consider);
 
-    // Last resort: anything currently occupying the top strip on screen.
     document.elementsFromPoint(Math.min(window.innerWidth / 2, 160), 12).forEach(consider);
     document.elementsFromPoint(Math.min(window.innerWidth / 2, 160), 36).forEach(consider);
     document.elementsFromPoint(Math.min(window.innerWidth / 2, 160), 56).forEach(consider);
@@ -914,7 +898,6 @@
       markHeaderShell(header);
       markHeaderSlot(header);
     }
-    // Keep existing room tags stable — clearing/retagging every sync makes 배찬협 flicker.
     syncRoomChromeTags(header);
     lockQuietBars();
     if (document.documentElement.classList.contains('lynn-bars-open')) syncOpenRoomBarOffset();
@@ -1301,7 +1284,6 @@
     if (/전체|모든\s*모델|모델\s*목록|채팅\s*모델/.test(text)) score += 40;
     const families = ['페이블챗', '울트라챗', '하이퍼챗', '슈퍼챗', '프로챗', '파워챗', 'gemini', 'claude'];
     score += families.filter((name) => text.toLowerCase().includes(String(name).toLowerCase())).length * 8;
-    // Prefer the fuller Crack list over a short favorites-only popup.
     if (defaultItems.length >= 6) score += 80;
     return score;
   }
@@ -1377,7 +1359,6 @@
   function syncVisibleChatModelsToRegistry(previousOrder, nextOrder) {
     const previousKnown = new Set(previousOrder);
     const visibleSet = new Set(visibleChatModelNames);
-    // Keep hide/show prefs only for models Crack still has; auto-enable brand-new ones; drop removed LLMs.
     let nextVisible = nextOrder.filter((name) => visibleSet.has(name) || !previousKnown.has(name));
     if (!nextVisible.length) nextVisible = [...nextOrder];
     visibleChatModelNames = nextVisible;
@@ -1392,7 +1373,6 @@
     }
 
     const previousOrder = [...CHAT_MODEL_ORDER];
-    // Crack menu is the only source of truth for membership + order (no stale leftover models).
     const nextOrder = entries.map((entry) => entry.name).filter((name) => name && name !== '울트라챗');
     const nextInfo = {};
     for (const entry of entries) {
@@ -4394,7 +4374,6 @@
       .lynn-model-option-check { color: #3a2430; font-size: 12px; font-weight: 900; opacity: 0; }
       .lynn-model-option[data-selected="1"] .lynn-model-option-check { opacity: 1; }
       .lynn-rs-host { position: relative !important; overflow: visible !important; }
-      /* Crack removed the opaque bottom dock; restore a frosted plate behind radiosonde + toolbar. */
       .lynn-composer-dock {
         background-color: rgba(18, 18, 20, .94) !important;
         background-image: linear-gradient(
@@ -4638,7 +4617,6 @@
         pointer-events: none !important;
         transition: transform 140ms ease-out !important;
       }
-      /* Open = short transform-only slide. No opacity/visibility tween (that felt stuttery). */
       html.lynn-bars-hide.lynn-bars-open [data-lynn-bar="header"],
       html.lynn-bars-hide.lynn-bars-open #wrtn-custom-global-header {
         position: fixed !important;
@@ -4676,10 +4654,10 @@
         z-index: 2147482550 !important;
         transition: transform 140ms ease-out !important;
       }
-      /* While open, keep Crack's inner absolute bar glued to Lynn's room wrapper (no underlap). */
       html.lynn-bars-hide.lynn-bars-open [data-lynn-bar="room"] > [class*="absolute"][class*="h-12"],
       html.lynn-bars-hide.lynn-bars-open [data-lynn-bar="room"] > [class*="absolute"][class*="justify-between"] {
         position: relative !important;
+        visibility: visible !important;
         top: auto !important;
         left: auto !important;
         right: auto !important;
@@ -4687,7 +4665,6 @@
         transform: none !important;
         transition: none !important;
       }
-      /* Kill Crack's own 300ms transforms on room chrome so they do not stack with Lynn's slide. */
       html.lynn-bars-hide [data-lynn-bar="room"] * {
         transition: none !important;
       }
@@ -4697,7 +4674,6 @@
       html.lynn-bars-hide [data-lynn-header-shell="1"] {
         padding-top: 0 !important;
       }
-      /* Crack leaves mt-12 under the absolute room bar; that spacer IS the empty gap. */
       html.lynn-bars-hide [data-lynn-room-spacer="1"] {
         margin-top: 0 !important;
         height: 0 !important;
@@ -4708,7 +4684,6 @@
         visibility: hidden !important;
         pointer-events: none !important;
       }
-      /* Collapse Crack's h-14 header wrapper so an empty strip does not remain after the inner bar is hidden. */
       html.lynn-bars-hide [data-lynn-header-slot="1"] {
         height: 0 !important;
         min-height: 0 !important;
@@ -4722,7 +4697,6 @@
         border: 0 !important;
         transition: none !important;
       }
-      /* Keep slot height collapsed on open (no page jump), but do NOT leave opacity:0 — that hides fixed header children. */
       html.lynn-bars-hide.lynn-bars-open [data-lynn-header-slot="1"] {
         height: 0 !important;
         min-height: 0 !important;
@@ -5763,8 +5737,6 @@
     return count;
   }
 
-  // Visible-output estimate only. Thinking/context are excluded.
-  // Hangul/CJK ~1 token/char, Latin/other ~4 chars/token.
   function estimateLynnOutputTokens(text) {
     let weight = 0;
     for (const ch of String(text || '')) {
